@@ -486,14 +486,23 @@ def ask(d, intro=""):
     if d["kind"] == "reel":
         page = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/blob/media/{d['id']}.mp4"
         watch = f"**[Watch the reel]({page})**\n\n"
-    body = (f"{intro}![draft]({media_url(d, 'jpg')})\n\n{watch}**{source}:** {d['topic']}\n\n{d['caption']}\n\n{credit_links(d)}\n\n---\n" + HELP)
+    body = (f"{intro}![draft]({media_url(d, 'jpg')})\n\n{share_link(d)}{watch}**{source}:** {d['topic']}\n\n{d['caption']}\n\n{credit_links(d)}\n\n---\n" + HELP)
     url = gh("issue", "create", "--title", f"Post this {d['kind']}? {d['topic']}"[:200], "--body", body,
              "--label", "draft", "--assignee", os.environ["GITHUB_REPOSITORY_OWNER"])
     d["issue"], d["status"] = int(url.rsplit("/", 1)[1]), "waiting"
     save(d)
 
 
-HELP = ("Reply with:\n- `approve` to post it\n"
+def share_link(d):
+    """A page with a button that opens the phone's share menu. Photos only."""
+    if d["kind"] != "image":
+        return ""
+    owner, repo = os.environ["GITHUB_REPOSITORY"].split("/")
+    return f"### [Share to Instagram](https://{owner.lower()}.github.io/{repo}/?d={d['id']})\n\n"
+
+
+HELP = ("Reply with:\n- `shared` after you post it yourself with the link above\n"
+        "- `approve` to post it automatically (needs Instagram and Threads connected)\n"
         "- **What you'd change**, in your own words, like `too edited` or `less clutter`\n"
         "- `redo` for a completely new photo on the same topic\n"
         "- `caption: your new text` to change the words\n- `skip` to drop it")
@@ -533,6 +542,10 @@ def cmd_comment():
         d["status"] = "skipped"
         save(d)
         gh("issue", "close", str(number), "--comment", "Dropped.")
+    elif word == "shared":
+        d["status"] = "shared"
+        save(d)
+        gh("issue", "close", str(number), "--comment", "Marked as shared.")
     elif word.startswith("caption:"):
         d["caption"], d["own_caption"] = text.strip("`")[len("caption:"):].strip(), True
         save(d)
@@ -556,7 +569,7 @@ def cmd_comment():
         except AgentError as e:
             say(f"I couldn't change the photo, so the last one still stands. {e}")
             sys.exit(1)
-        answer_later(number, f"![new photo]({media_url(d, 'jpg')})\n\n{d['caption']}\n\n---\n{HELP}")
+        answer_later(number, f"![new photo]({media_url(d, 'jpg')})\n\n{share_link(d)}{d['caption']}\n\n---\n{HELP}")
 
 
 def new_photo(d, feedback):

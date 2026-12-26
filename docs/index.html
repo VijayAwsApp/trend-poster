@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-title" content="Trend Poster">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<title>Trend Poster</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f4f4f1; --card: #fff; --ink: #191b1f; --soft: #62666e; --line: #dcdcd6; --act: #1c5d4a; --on: #fff; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #121416; --card: #1c1f22; --ink: #f0f0ec; --soft: #a3a8af; --line: #33373c; --act: #8fd6bd; --on: #10231c; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+         padding: max(20px, env(safe-area-inset-top)) 16px max(32px, env(safe-area-inset-bottom)); }
+  main { max-width: 480px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 16px; }
+  article { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; margin-bottom: 24px; }
+  img { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; background: var(--line); }
+  .body { padding: 16px; }
+  h2 { font-size: 17px; margin: 0 0 8px; }
+  .caption { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 16px; -webkit-user-select: text; user-select: text; }
+  button, .link { font: inherit; min-height: 48px; width: 100%; border-radius: 10px; cursor: pointer; }
+  button { border: 1px solid var(--line); background: none; color: var(--ink); margin-bottom: 10px; }
+  button.main { background: var(--act); color: var(--on); border-color: var(--act); font-weight: 600; }
+  button:disabled { opacity: .55; }
+  button:focus-visible, a:focus-visible { outline: 3px solid var(--act); outline-offset: 2px; }
+  a { color: var(--act); }
+  .link { display: flex; align-items: center; justify-content: center; }
+  .note { color: var(--soft); font-size: 15px; margin: 0 0 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Ready to share</h1>
+  <div id="list" aria-live="polite"><p class="note">Loading your photos…</p></div>
+</main>
+<script>
+// Works out the project from the address: OWNER.github.io/REPO/
+const owner = location.hostname.split(".")[0], repo = location.pathname.split("/")[1];
+const list = document.getElementById("list");
+const phone = matchMedia("(pointer: coarse)").matches;
+
+function el(tag, props = {}, ...kids) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids);
+  return e;
+}
+
+function fullCaption(d) {
+  const names = [...new Set((d.credits || []).map(c => c.by))].join(", ");
+  return d.caption + (names ? `\n\nFootage: ${names} / Pexels` : "") + (d.ai ? "\n\nMade with AI." : "");
+}
+
+async function get(url, type = "json") {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(r.status);
+  return r[type]();
+}
+
+async function load() {
+  const api = `https://api.github.com/repos/${owner}/${repo}`;
+  // Reading at an exact commit avoids GitHub's 5-minute-old copies.
+  const [{ sha }] = await get(`${api}/commits?per_page=1`);
+  const files = await get(`${api}/contents/drafts?ref=${sha}`);
+  const names = files.map(f => f.name).filter(n => n.endsWith(".json")).sort().reverse().slice(0, 12);
+  const drafts = await Promise.all(names.map(n =>
+    get(`https://raw.githubusercontent.com/${owner}/${repo}/${sha}/drafts/${n}`)));
+  const wanted = new URLSearchParams(location.search).get("d");
+  const ready = drafts.filter(d => d.status === "waiting" && d.kind === "image");
+  ready.sort((a, b) => (b.id === wanted) - (a.id === wanted));
+  list.replaceChildren(...(ready.length ? ready.map(card)
+    : [el("p", { className: "note", textContent: "Nothing waiting right now. A new photo comes about every 3 hours." })]));
+}
+
+function card(d) {
+  const version = d.version || 1, name = version === 1 ? d.id : `${d.id}-v${version}`;
+  const src = `https://raw.githubusercontent.com/${owner}/${repo}/media/${name}.jpg`;
+  const caption = fullCaption(d);
+  const share = el("button", { className: "main", textContent: "Loading photo…", disabled: true });
+  const copy = el("button", { textContent: "Copy caption" });
+  const status = el("p", { className: "note" });
+  status.setAttribute("role", "status");
+  let file;
+
+  // The photo must be loaded before the tap: iPhones only open the share menu straight from a tap.
+  get(src, "blob").then(b => {
+    file = new File([b], `${name}.jpg`, { type: "image/jpeg" });
+    const can = navigator.canShare && navigator.canShare({ files: [file] });
+    share.textContent = can && phone ? "Share to Instagram" : "Save photo and copy caption";
+    share.disabled = false;
+    share.onclick = () => can && phone ? shareIt() : saveIt();
+  }).catch(() => { share.textContent = "Photo didn't load. Refresh to try again."; });
+
+  function copyIt() {
+    return navigator.clipboard.writeText(caption).then(() => true, () => false);
+  }
+  function shareIt() {
+    const copied = copyIt();                       // not awaited, so the tap still counts
+    navigator.share({ files: [file] }).then(async () => {
+      status.textContent = await copied ? "Caption copied. Paste it in Instagram if you haven't yet."
+                                        : "Tap Copy caption, then paste it in Instagram.";
+    }).catch(e => { if (e.name !== "AbortError") status.textContent = "Sharing didn't open. Hold the photo to save it, then post it from Instagram."; });
+  }
+  async function saveIt() {
+    const url = URL.createObjectURL(file);
+    el("a", { href: url, download: file.name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    status.textContent = await copyIt() ? "Photo saved and caption copied." : "Photo saved. Now copy the caption.";
+  }
+  copy.onclick = async () => {
+    status.textContent = await copyIt() ? "Caption copied." : "Couldn't copy. Hold the caption text to select it.";
+  };
+
+  return el("article", {},
+    el("img", { src, alt: d.alt_text || "", crossOrigin: "anonymous" }),
+    el("div", { className: "body" },
+      el("h2", { textContent: d.topic }),
+      el("p", { className: "caption", textContent: caption }),
+      share, copy, status,
+      el("a", { className: "link", textContent: "Change it or skip it", href: `https://github.com/${owner}/${repo}/issues/${d.issue}` })));
+}
+
+load().catch(() => list.replaceChildren(el("p", { className: "note",
+  textContent: "Couldn't load your photos. Wait a minute, then refresh." })));
+</script>
+</body>
+</html>

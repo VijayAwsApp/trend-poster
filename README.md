@@ -27,9 +27,17 @@ photo, writes a caption, and asks you before posting to Instagram and Threads.
 
 ## Daily use
 
-Each draft arrives as a GitHub issue. The GitHub phone app can notify you. Reply:
+Each draft arrives as a GitHub issue. The GitHub phone app can notify you.
 
-- `approve` to post it
+**Share it yourself (no Meta setup):** tap **Share to Instagram** in the draft, or open
+`https://YOUR-NAME.github.io/trend-poster/` on your phone. The photo opens in the share menu and the
+caption is copied, ready to paste. Turn on Instagram's AI label before you post.
+Needs GitHub Pages: Settings > Pages > Deploy from a branch > `main` and `/docs` > Save.
+
+**Or reply to the draft:**
+
+- `shared` after you post it yourself
+- `approve` to post it automatically (needs Instagram and Threads connected)
 - What you'd change, in your own words: `too edited`, `less clutter`, `make it daytime`
 - `redo` for a completely new photo on the same topic
 - `caption: new words` to change the text

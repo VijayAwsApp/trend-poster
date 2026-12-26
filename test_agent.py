@@ -200,6 +200,11 @@ class T(unittest.TestCase):
     def test_stranger_cannot_change(s):
         s.ready(); s.reply("make it blue", "NONE"); s.assertFalse(any("edits" in u for _, u, _ in s.sent))
 
+    def test_shared_closes_and_never_posts(s):
+        s.ready(); s.assertIn("https://vj.github.io/p/?d=", str(s.ghs))
+        s.reply("shared"); s.reply("approve")
+        s.assertEqual((s.d()["status"], s.published()), ("shared", []))
+
     def test_ai_fallback_is_labeled(s):
         s.stock = False; s.ready(); s.reply("approve")
         ig = next(k for m, u, k in s.sent if u.endswith("/5/media"))["json"]
