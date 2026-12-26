@@ -1,6 +1,6 @@
 {
   "id": "20261226-174330",
-  "created": "2026-12-26T17:43:30.287533+00:00",
+  "created": "2026-12-26T18:44:05.656886+00:00",
   "kind": "image",
   "requested": false,
   "status": "waiting",
@@ -10,13 +10,14 @@
   "from_trend": true,
   "scenes": [
     {
-      "search": "discarded wrapping paper",
-      "picture": "A living-room floor in flat grey morning light, photographed from a low downward angle, with crumpled wrapping paper beside two plain open cardboard boxes, a loose ribbon partly under the sofa, and scattered pine needles.",
+      "search": "messy kitchen sink",
+      "picture": "A small apartment kitchen sink in flat late-morning window light, photographed from a slight downward angle, with several plain plates leaning in the basin, a cloudy drinking glass near the drain, a damp dish towel bunched on the counter, and a few crumbs by the faucet. No people, logos, or visible text.",
       "text": ""
     }
   ],
-  "caption": "The day-after-Christmas floor has its own kind of confetti. Somehow one ribbon always escapes cleanup. 🎁 #Christmas #HolidaySeason #December #HolidayCleanup",
-  "alt_text": "Crumpled wrapping paper and plain cardboard boxes on a living-room floor, with a loose ribbon and scattered pine needles in grey morning light.",
+  "caption": "The day after Christmas: when the kitchen sink gets its own holiday encore. One plate at a time 😅 #DayAfterChristmas #HolidayCleanup #RealLife #DecemberMood",
+  "alt_text": "A kitchen sink filled with plain plates and a cloudy glass, with a damp dish towel and crumbs on the counter in flat morning light.",
   "credits": [],
-  "ai": true
+  "ai": true,
+  "version": 2
 }
