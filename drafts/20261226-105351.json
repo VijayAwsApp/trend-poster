@@ -1,6 +1,6 @@
 {
   "id": "20261226-105351",
-  "created": "2026-12-26T10:53:51.378395+00:00",
+  "created": "2026-12-26T11:01:24.939617+00:00",
   "kind": "image",
   "requested": false,
   "status": "waiting",
@@ -18,5 +18,6 @@
   "caption": "All the Harry Potter TV series chatter makes a cozy screen-and-snacks setup feel just right. What’s essential for a watch night: the blanket, the popcorn, or the lights turned low? #HarryPotter #FantasyTV #CozyWatching #WatchNight",
   "alt_text": "A warmly lit, empty living room with a blank television, rumpled blanket, slightly spilled popcorn, and a remote on the coffee table.",
   "credits": [],
-  "ai": true
+  "ai": true,
+  "version": 2
 }
