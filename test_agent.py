@@ -26,7 +26,8 @@ class T(unittest.TestCase):
     def setUp(s):
         t = Path(tempfile.mkdtemp())
         agent.DRAFTS, agent.MEDIA = t / "d", t / "i"
-        agent.DRAFTS.mkdir()
+        agent.DRAFTS.mkdir(); agent.REPLY = t / "reply.json"
+        os.environ.pop("REPLY_ISSUE", None)
         os.environ.update(KIND="auto", IDEA="")
         s.sent, s.ghs, s.fail, s.stock = [], [], None, True
         s.people = lambda n: False; s.looks = 0
@@ -62,6 +63,9 @@ class T(unittest.TestCase):
             return R({"photos": [dict(id=i, width=4000, height=6000, photographer=f"Bo{i}", url="u",
                       src={"original": "https://cdn/p.jpg"}) for i in range(9)] if s.stock else []})
         if "//cdn/" in url: return R(content=b"\xff\xd8real")
+        if "images/edits" in url:
+            return R({"data": [{"b64_json": base64.b64encode(b"\xff\xd8new").decode()}]})
+        if "/media/2" in url: return R(content=b"\xff\xd8old")
         if "images/generations" in url:
             return R({"data": [{"b64_json": base64.b64encode(b"\xff\xd8x").decode()}]})
         return R({"id": "9", "user_id": "5", "status_code": "FINISHED", "status": "FINISHED"})
@@ -165,9 +169,36 @@ class T(unittest.TestCase):
         s.ready(); s.reply("approve")
         s.assertFalse(any("pexels" in u for _, u, _ in s.sent))
         drawn = next(k for _, u, k in s.sent if "images/generations" in u)["json"]["prompt"]
-        s.assertIn("on their phone", drawn); s.assertIn("no people", drawn)
+        s.assertIn("snapshot", drawn); s.assertIn("no people", drawn)
         ig = next(k for m, u, k in s.sent if u.endswith("/5/media"))["json"]
         s.assertTrue(ig["is_ai_generated"]); s.assertIn("Made with AI", ig["caption"]); s.assertEqual(s.looks, 1)
+
+    def test_plain_feedback_changes_photo(s):
+        s.ready(); s.reply("Looks too edited ")
+        e = next(k for _, u, k in s.sent if "images/edits" in u)["json"]
+        s.assertIn("Looks too edited", e["prompt"]); s.assertIn("no people", e["prompt"])
+        s.assertEqual(s.published(), []); s.assertEqual(s.d()["version"], 2)
+        s.assertEqual((agent.MEDIA / f"{s.d()['id']}-v2.jpg").read_bytes(), b"\xff\xd8new")
+        agent.cmd_show(); s.assertIn("-v2.jpg", s.ghs[-1][-1])
+        s.reply("approve")
+        ig = next(k for m, u, k in s.sent if u.endswith("/5/media"))["json"]
+        s.assertTrue(ig["image_url"].endswith("-v2.jpg"))
+
+    def test_redo_keeps_own_caption(s):
+        s.ready(); s.reply("caption: Mine"); s.reply("redo")
+        s.assertEqual((s.d()["caption"], s.d()["version"], s.published()), ("Mine", 2, []))
+
+    def test_almost_yes_does_nothing(s):
+        s.ready(); s.reply("Looks good!")
+        s.assertEqual((s.published(), s.d().get("version")), ([], None)); s.assertIn("approve", s.ghs[-1][-1])
+
+    def test_change_with_person_keeps_old(s):
+        s.ready(); s.people = lambda n: True
+        with s.assertRaises(SystemExit): s.reply("add my friend")
+        s.assertIsNone(s.d().get("version"))
+
+    def test_stranger_cannot_change(s):
+        s.ready(); s.reply("make it blue", "NONE"); s.assertFalse(any("edits" in u for _, u, _ in s.sent))
 
     def test_ai_fallback_is_labeled(s):
         s.stock = False; s.ready(); s.reply("approve")

@@ -1,6 +1,6 @@
 """Trend poster: find a big trend, make an image or reel, get approval, post it.
 
-Commands: draft | announce | comment | refresh
+Commands: draft | announce | comment | show | refresh
 """
 import base64, json, os, re, subprocess, sys, tempfile, time, tomllib
 import xml.etree.ElementTree as ET
@@ -185,7 +185,8 @@ IMAGE_RULES = """
 
 This post is ONE photo: give exactly one scene, with empty text. Plan it like something a person
 would notice and snap on an ordinary day: a small, specific, believable moment, not an epic view.
-Good: "half-eaten pancake breakfast on a wooden kitchen table, morning window light".
+Good: "half-eaten toast on a kitchen counter next to the sink, flat grey morning light".
+Avoid cozy lamp light, candles, sunsets and styled rooms: they look edited.
 Bad: "breathtaking mountain vista at golden hour". Name the place, light, angle and two or three
 messy real-life details. Never stage it as the actual news event behind the trend.
 Caption: relaxed and conversational, like a friend posting. Do not claim the account owner took
@@ -241,16 +242,20 @@ def plan_post(kind, trends, recent, idea=""):
     return plan
 
 
+NO_PEOPLE = ("Absolutely no people, faces, hands, body parts, silhouettes or distant figures, and no blanket, "
+             "clothes or furniture shaped as if someone is under or in them. No text, no logos, no known characters.")
 STYLES = {
     "illustration": CFG["illustration_style"],
     "ai_photo": (
-        "a casual, unedited photo an ordinary person took on their phone. Handheld at eye level or "
-        "looking down at a table, framing slightly off-center and a little tilted, the light that was "
-        "really there (window light, overcast sky, a kitchen lamp, a street light). Most of the scene in "
-        "focus like a phone camera, natural muted colors, faint grain in the shadows. Lived-in details: "
-        "crumbs, scuffs, wet pavement, a wrinkled cloth, everyday clutter. "
-        "NOT a studio shot, stock photo, advert, 3D render or illustration. No dramatic glow, no heavy "
-        "background blur, no perfect symmetry, no glossy or plastic surfaces")}
+        "a plain, unedited snapshot an ordinary person took quickly on a phone, straight from the camera "
+        "with no filter. Handheld, framing slightly off and a little careless. Ordinary, even a bit dull "
+        "light: daylight from a window, an overcast sky or a plain ceiling light. Neutral white balance, "
+        "muted true colors, slightly flat contrast, some blown-out highlights or murky shadows, faint "
+        "noise. Everything in focus like a small phone sensor. Few objects, not arranged, with ordinary "
+        "mess. "
+        "NOT a studio shot, stock photo, advert, magazine interior, 3D render or illustration. No orange "
+        "or golden glow, no moody or cozy lighting, no color grading, no HDR, no heavy background blur, "
+        "no perfect symmetry, no glossy or plastic surfaces")}
 STYLES["real"] = STYLES["ai_photo"]        # used only when no real footage is found
 
 
@@ -375,9 +380,7 @@ def get_shots(kind, scenes, used, folder):
 
 
 def draw(prompt, size="1024x1280"):
-    full = (f"{prompt}\nStyle: {STYLES[CFG['visuals']]}. "
-            "Absolutely no people, faces, hands, body parts, silhouettes or distant figures. "
-            "No text, no logos, no known characters.")
+    full = (f"{prompt}\nStyle: {STYLES[CFG['visuals']]}. " + NO_PEOPLE)
     r = call("POST", "https://api.openai.com/v1/images/generations", "Drawing the image",
              timeout=300, headers={"Authorization": f"Bearer {secret('OPENAI_API_KEY')}"},
              json={"model": CFG["image_model"], "prompt": full, "size": size,
@@ -435,7 +438,12 @@ def clean_up(drafts):
 
 def media_url(d, ext):
     base = CFG["media_base_url"] or f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/media"
-    return f"{base.rstrip('/')}/{d['id']}.{ext}"
+    return f"{base.rstrip('/')}/{file_name(d)}.{ext}"
+
+
+def file_name(d):
+    version = d.get("version", 1)
+    return d["id"] if version == 1 else f"{d['id']}-v{version}"
 
 
 def cmd_announce():
@@ -478,30 +486,55 @@ def ask(d, intro=""):
     if d["kind"] == "reel":
         page = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/blob/media/{d['id']}.mp4"
         watch = f"**[Watch the reel]({page})**\n\n"
-    body = (f"{intro}![draft]({media_url(d, 'jpg')})\n\n{watch}**{source}:** {d['topic']}\n\n{d['caption']}\n\n{credit_links(d)}\n\n---\n"
-            "Reply with one of these:\n- `approve` to post it\n- `skip` to drop it\n"
-            "- `caption: your new text` to change the words, then `approve`")
+    body = (f"{intro}![draft]({media_url(d, 'jpg')})\n\n{watch}**{source}:** {d['topic']}\n\n{d['caption']}\n\n{credit_links(d)}\n\n---\n" + HELP)
     url = gh("issue", "create", "--title", f"Post this {d['kind']}? {d['topic']}"[:200], "--body", body,
              "--label", "draft", "--assignee", os.environ["GITHUB_REPOSITORY_OWNER"])
     d["issue"], d["status"] = int(url.rsplit("/", 1)[1]), "waiting"
     save(d)
 
 
-def cmd_comment():
+HELP = ("Reply with:\n- `approve` to post it\n"
+        "- **What you'd change**, in your own words, like `too edited` or `less clutter`\n"
+        "- `redo` for a completely new photo on the same topic\n"
+        "- `caption: your new text` to change the words\n- `skip` to drop it")
+ALMOST_YES = {"yes", "y", "ok", "okay", "good", "great", "nice", "perfect", "love it", "looks good", "looks great",
+              "post", "post it", "approved", "go", "go ahead", "publish", "yes post it", "i like it", "like it"}
+REPLY = Path(tempfile.gettempdir()) / "reply.json"
+
+
+def answer_later(number, body):
+    """Sent by the show step, once the new photo is online."""
+    REPLY.write_text(json.dumps({"issue": number, "body": body}))
+
+
+def cmd_show():
+    if REPLY.exists():
+        r = json.loads(REPLY.read_text())
+        gh("issue", "comment", str(r["issue"]), "--body", r["body"])
+
+
+def read_reply():
+    """The owner's comment, or the boxes filled in under Actions > Handle my reply."""
+    if os.environ.get("REPLY_ISSUE"):
+        return int(os.environ["REPLY_ISSUE"]), os.environ.get("REPLY_TEXT", "").strip()
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
     if event["comment"]["author_association"] != "OWNER":
+        return None, ""
+    return event["issue"]["number"], event["comment"]["body"].strip()
+
+
+def cmd_comment():
+    number, text = read_reply()
+    d = next((x for x in load_drafts() if x["issue"] == number), None) if number else None
+    if not d or d["status"] != "waiting" or not text:
         return
-    number, text = event["issue"]["number"], event["comment"]["body"].strip()
-    d = next((x for x in load_drafts() if x["issue"] == number), None)
-    if not d or d["status"] != "waiting":
-        return
-    word, say = text.lower().rstrip(".!"), lambda m: gh("issue", "comment", str(number), "--body", m)
+    word, say = text.lower().strip(" .!`"), lambda m: gh("issue", "comment", str(number), "--body", m)
     if word == "skip":
         d["status"] = "skipped"
         save(d)
         gh("issue", "close", str(number), "--comment", "Dropped.")
     elif word.startswith("caption:"):
-        d["caption"] = text[len("caption:"):].strip()
+        d["caption"], d["own_caption"] = text.strip("`")[len("caption:"):].strip(), True
         save(d)
         say(f"New caption saved:\n\n{d['caption']}\n\nReply `approve` to post it.")
     elif word == "approve":
@@ -511,6 +544,56 @@ def cmd_comment():
                 "\n\nReply `approve` to retry only what failed.")
             sys.exit(1)
         gh("issue", "close", str(number), "--comment", "Posted to " + " and ".join(d["posted"]) + ".")
+    elif word in ALMOST_YES:
+        say("Glad you like it. To post it, reply with exactly `approve`.")
+    elif d["posted"]:
+        say("Part of this is already posted, so the photo can't change now.\n\n" + HELP)
+    elif d["kind"] != "image":
+        say("Only photos can be changed this way.\n\n" + HELP)
+    else:
+        try:
+            new_photo(d, None if word == "redo" else text)
+        except AgentError as e:
+            say(f"I couldn't change the photo, so the last one still stands. {e}")
+            sys.exit(1)
+        answer_later(number, f"![new photo]({media_url(d, 'jpg')})\n\n{d['caption']}\n\n---\n{HELP}")
+
+
+def new_photo(d, feedback):
+    """feedback: what to change in the current photo. None: start over on the same topic."""
+    if feedback is None:
+        old = d["scenes"][0]["picture"]
+        plan = plan_post("image", [], [], f"Topic: {d['topic']}. The owner wants a completely different "
+                                          f"photo, with another place and objects than this one: {old}")
+        picture = draw_without_people(plan["scenes"][0]["picture"], "1024x1280")
+        d["scenes"], d["alt_text"] = plan["scenes"], plan["alt_text"]
+        if not d.get("own_caption"):
+            d["caption"] = plan["caption"]
+    else:
+        now_showing = call("GET", media_url(d, "jpg"), "Loading the current photo").content
+        picture = retouch(now_showing, feedback[:1000])
+    d["version"] = d.get("version", 1) + 1      # a new name, so no app shows an old copy
+    d["ai"], d["credits"] = True, []
+    d["created"] = now().isoformat()            # restart the 12-hour clock
+    MEDIA.mkdir(exist_ok=True)
+    (MEDIA / f"{file_name(d)}.jpg").write_bytes(picture)
+    save(d)
+
+
+def retouch(picture, feedback):
+    prompt = (f"Remake this photo the way its owner asks: \"{feedback}\". Make that change clearly visible. "
+              "Keep the same place and main objects unless the request says otherwise. "
+              f"The result must look like {STYLES['ai_photo']}. {NO_PEOPLE}")
+    for _ in range(2):
+        r = call("POST", "https://api.openai.com/v1/images/edits", "Changing the photo", timeout=300,
+                 headers={"Authorization": f"Bearer {secret('OPENAI_API_KEY')}"},
+                 json={"model": CFG["image_model"], "prompt": prompt, "size": "1024x1280",
+                       "images": [{"image_url": "data:image/jpeg;base64," + base64.b64encode(picture).decode()}],
+                       "quality": CFG["image_quality"], "output_format": "jpeg", "output_compression": 85})
+        new = base64.b64decode(r.json()["data"][0]["b64_json"])
+        if new[:2] == b"\xff\xd8" and not has_people([new]):
+            return new
+    raise AgentError("The new version might show a person, so it was thrown out. Try different words, or `redo`.")
 
 
 # ---------- 4. post ----------
@@ -599,7 +682,7 @@ def cmd_refresh():
 
 if __name__ == "__main__":
     try:
-        {"draft": cmd_draft, "announce": cmd_announce, "comment": cmd_comment,
+        {"draft": cmd_draft, "announce": cmd_announce, "comment": cmd_comment, "show": cmd_show,
          "refresh": cmd_refresh}[sys.argv[1]]()
     except AgentError as e:
         sys.exit(f"Stopped: {e}")

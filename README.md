@@ -30,8 +30,12 @@ photo, writes a caption, and asks you before posting to Instagram and Threads.
 Each draft arrives as a GitHub issue. The GitHub phone app can notify you. Reply:
 
 - `approve` to post it
+- What you'd change, in your own words: `too edited`, `less clutter`, `make it daytime`
+- `redo` for a completely new photo on the same topic
+- `caption: new words` to change the text
 - `skip` to drop it
-- `caption: new words` to change the text, then `approve`
+
+Changes take a minute or two. The new photo appears as a reply, and nothing posts until `approve`.
 
 Only the repository owner's replies count. Drafts expire after 12 hours.
 

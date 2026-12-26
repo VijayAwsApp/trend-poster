@@ -1,15 +1,20 @@
 name: Handle my reply
 on:
   issue_comment: {types: [created]}
+  workflow_dispatch:
+    inputs:
+      issue: {description: Draft number, required: true}
+      text: {description: "approve, skip, redo, caption: ..., or what to change", required: true}
 permissions: {contents: write, issues: write}
-concurrency: {group: "approve-${{ github.event.issue.number }}"}
+concurrency: {group: "approve-${{ github.event.issue.number || inputs.issue }}"}
 jobs:
   reply:
     if: >-
-      github.event.comment.author_association == 'OWNER' &&
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.comment.author_association == 'OWNER' &&
       github.event.comment.user.type != 'Bot' &&
       github.event.issue.state == 'open' &&
-      contains(github.event.issue.labels.*.name, 'draft')
+      contains(github.event.issue.labels.*.name, 'draft'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -22,7 +27,12 @@ jobs:
       - run: pip install -q "requests==2.32.*"
       - run: python agent.py comment
         env:
+          REPLY_ISSUE: ${{ inputs.issue }}
+          REPLY_TEXT: ${{ inputs.text }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
           THREADS_TOKEN: ${{ secrets.THREADS_TOKEN }}
+      - run: bash save_media.sh
       - if: always()
         run: bash save.sh
+      - run: python agent.py show
