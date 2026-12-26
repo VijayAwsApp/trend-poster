@@ -1,0 +1,34 @@
+# "approve" = you OK each post first.  "auto" = posts by itself.
+mode = "approve"
+platforms = ["instagram", "threads"]
+
+# Photos only. To bring reels back, use ["image", "reel"] to alternate.
+rotation = ["image"]
+
+# Where to look for trends: US = whole country, US-CA = one state, GB = UK, and so on.
+# Google shows about 10 at a time per region, so more regions means more to choose from.
+trends_regions = ["US", "US-CA", "US-NY", "US-TX", "US-FL", "US-IL", "US-WA", "GB", "CA", "AU"]
+# Also use Wikipedia's most-read list, which shows what is big, not just new.
+use_wikipedia = true
+audience = "English speakers everywhere, mostly in the United States"
+timezone = "America/Los_Angeles"
+
+account = "A public content creator account sharing fun, friendly takes on what everyone is talking about"
+
+# "ai_photo"     = AI photos that look like casual phone shots
+# "real"         = stock photos and clips by other people, from Pexels (needs a Pexels key)
+# "illustration" = AI drawings
+visuals = "ai_photo"
+illustration_style = "colorful modern illustration, clean shapes, warm light"
+
+# Unapproved drafts are dropped after this many hours, since trends go stale.
+draft_expires_hours = 12
+
+# Leave empty to serve files from this repository. If Instagram can't fetch
+# the videos, put the address of another public file host here.
+media_base_url = ""
+
+text_model = "gpt-5.6"
+image_model = "gpt-image-2.6-flare"
+# "high" can look more real, but costs several times more.
+image_quality = "medium"

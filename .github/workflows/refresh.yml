@@ -1,0 +1,19 @@
+name: Renew sign-ins
+on:
+  schedule:
+    - cron: "41 10 1,15 * *"
+  workflow_dispatch:
+permissions: {contents: read}
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q "requests==2.32.*"
+      - run: python agent.py refresh
+        env:
+          GH_TOKEN: ${{ secrets.SECRETS_PAT }}
+          INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
+          THREADS_TOKEN: ${{ secrets.THREADS_TOKEN }}
