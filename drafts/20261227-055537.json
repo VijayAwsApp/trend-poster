@@ -1,6 +1,6 @@
 {
   "id": "20261227-055537",
-  "created": "2026-12-27T05:55:37.478724+00:00",
+  "created": "2026-12-27T09:54:33.405059+00:00",
   "kind": "image",
   "requested": false,
   "status": "waiting",
@@ -18,5 +18,6 @@
   "caption": "Bare branches, a bright moon, and suddenly every little rustle feels suspicious. Werewolf movies are having a moment. 🌕🐺 #WerewolfMovies #HorrorMovies #MovieNight #NightSky",
   "alt_text": "A pale moon shines through tangled bare branches above a backyard, with a gutter edge, caught leaves and a utility wire visible.",
   "credits": [],
-  "ai": true
+  "ai": true,
+  "version": 2
 }
