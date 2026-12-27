@@ -1,6 +1,6 @@
 {
   "id": "20261227-055537",
-  "created": "2026-12-27T09:54:33.405059+00:00",
+  "created": "2026-12-27T10:02:13.999512+00:00",
   "kind": "image",
   "requested": false,
   "status": "waiting",
@@ -19,5 +19,5 @@
   "alt_text": "A pale moon shines through tangled bare branches above a backyard, with a gutter edge, caught leaves and a utility wire visible.",
   "credits": [],
   "ai": true,
-  "version": 2
+  "version": 3
 }
