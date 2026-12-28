@@ -3,7 +3,7 @@
   "created": "2026-12-27T10:02:13.999512+00:00",
   "kind": "image",
   "requested": false,
-  "status": "waiting",
+  "status": "expired",
   "issue": 4,
   "posted": {},
   "topic": "Werewolf movies",
