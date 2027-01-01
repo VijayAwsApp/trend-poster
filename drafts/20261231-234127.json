@@ -3,7 +3,7 @@
   "created": "2026-12-31T23:41:27.843364+00:00",
   "kind": "image",
   "requested": false,
-  "status": "waiting",
+  "status": "expired",
   "issue": 18,
   "posted": {},
   "topic": "Green",
