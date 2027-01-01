@@ -47,6 +47,13 @@ Changes take a minute or two. The new photo appears as a reply, and nothing post
 
 Only the repository owner's replies count. Drafts expire after 12 hours.
 
+## Describe a photo
+
+Open `https://YOUR-NAME.github.io/trend-poster/`, type what you want and tap **Continue on GitHub**,
+then **Create**. Or open a new issue in this project and describe the photo there.
+The photo arrives as a reply in the same issue. Then reply with changes, `redo` or `shared` as usual.
+Real places come out as look-alikes, not exact copies. People are always left out.
+
 ## Ask for something specific
 
 Open Actions > Make a post > Run workflow. Choose image or reel, and type an idea if you like.

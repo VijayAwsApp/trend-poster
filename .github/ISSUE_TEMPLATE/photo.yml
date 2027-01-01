@@ -1,0 +1,17 @@
+name: Make a photo
+description: Describe a photo and the agent makes it
+title: Photo request
+body:
+  - type: textarea
+    id: details
+    attributes:
+      label: Describe the photo
+      description: What's in it, where, time of day, light and mood. The more detail, the closer it gets. People are always left out.
+      placeholder: Downtown Bellevue on a rainy evening, trees wrapped in white lights, reflections on the wet sidewalk, seen from across the street
+    validations:
+      required: true
+  - type: textarea
+    id: caption
+    attributes:
+      label: Caption
+      description: Optional. Leave empty and the agent writes one.

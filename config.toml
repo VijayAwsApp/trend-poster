@@ -23,6 +23,8 @@ illustration_style = "colorful modern illustration, clean shapes, warm light"
 
 # Unapproved drafts are dropped after this many hours, since trends go stale.
 draft_expires_hours = 12
+# Photos you asked for stay longer. Keep this under 70: picture files are deleted after 3 days.
+request_expires_hours = 60
 
 # Leave empty to serve files from this repository. If Instagram can't fetch
 # the videos, put the address of another public file host here.

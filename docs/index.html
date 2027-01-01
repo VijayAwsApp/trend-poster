@@ -28,11 +28,24 @@
   button:focus-visible, a:focus-visible { outline: 3px solid var(--act); outline-offset: 2px; }
   a { color: var(--act); }
   .link { display: flex; align-items: center; justify-content: center; }
+  form { margin-bottom: 32px; }
+  label { display: block; font-weight: 600; margin-bottom: 6px; }
+  textarea { font: inherit; width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); margin-bottom: 14px; resize: vertical; }
+  textarea:focus-visible { outline: 3px solid var(--act); outline-offset: 1px; }
   .note { color: var(--soft); font-size: 15px; margin: 0 0 12px; }
 </style>
 </head>
 <body>
 <main>
+  <h1>Make a photo</h1>
+  <form id="ask">
+    <label for="details">Describe the photo</label>
+    <textarea id="details" rows="5" maxlength="2000" required placeholder="Downtown Bellevue on a rainy evening, trees wrapped in white lights, reflections on the wet sidewalk"></textarea>
+    <label for="caption">Caption (optional)</label>
+    <textarea id="caption" rows="2" maxlength="1000" placeholder="Leave empty and I'll write one"></textarea>
+    <button class="main">Continue on GitHub</button>
+    <p class="note">GitHub opens with this filled in. Tap Create there, and your photo is ready in a minute or two. Requests are public. People are always left out.</p>
+  </form>
   <h1>Ready to share</h1>
   <div id="list" aria-live="polite"><p class="note">Loading your photos…</p></div>
 </main>
@@ -71,7 +84,7 @@ async function load() {
   const ready = drafts.filter(d => d.status === "waiting" && d.kind === "image");
   ready.sort((a, b) => (b.id === wanted) - (a.id === wanted));
   list.replaceChildren(...(ready.length ? ready.map(card)
-    : [el("p", { className: "note", textContent: "Nothing waiting right now. A new photo comes about every 3 hours." })]));
+    : [el("p", { className: "note", textContent: "Nothing waiting right now. Describe a photo above to make one." })]));
 }
 
 function card(d) {
@@ -121,6 +134,13 @@ function card(d) {
       share, copy, status,
       el("a", { className: "link", textContent: "Change it or skip it", href: `https://github.com/${owner}/${repo}/issues/${d.issue}` })));
 }
+
+document.getElementById("ask").onsubmit = e => {
+  e.preventDefault();
+  const q = new URLSearchParams({ template: "photo.yml", title: "Photo request",
+    details: document.getElementById("details").value.trim(), caption: document.getElementById("caption").value.trim() });
+  location.href = `https://github.com/${owner}/${repo}/issues/new?${q}`;
+};
 
 load().catch(() => list.replaceChildren(el("p", { className: "note",
   textContent: "Couldn't load your photos. Wait a minute, then refresh." })));

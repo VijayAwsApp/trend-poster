@@ -1,6 +1,6 @@
 """Trend poster: find a big trend, make an image or reel, get approval, post it.
 
-Commands: draft | announce | comment | show | refresh
+Commands: draft | announce | request | comment | show | refresh
 """
 import base64, json, os, re, subprocess, sys, tempfile, time, tomllib
 import xml.etree.ElementTree as ET
@@ -219,19 +219,7 @@ def plan_post(kind, trends, recent, idea=""):
     facts = {"account": CFG["account"], "audience": CFG["audience"],
              "local_time": local.strftime("%A %B %d %Y, %I %p"),
              "owner_idea": idea, "recent_topics": recent, "trends": trends}
-    r = call("POST", "https://api.openai.com/v1/responses", "Planning the post", timeout=180,
-             headers={"Authorization": f"Bearer {secret('OPENAI_API_KEY')}"},
-             json={"model": CFG["text_model"],
-                   "instructions": RULES + (REEL_RULES if kind == "reel" else IMAGE_RULES),
-                   "input": json.dumps(facts, ensure_ascii=False),
-                   "text": {"format": {"type": "json_schema", "name": "post",
-                                       "strict": True, "schema": SCHEMA}}})
-    text = "".join(c.get("text", "") for o in r.json().get("output", [])
-                   if o.get("type") == "message" for c in o["content"])
-    try:
-        plan = json.loads(text)
-    except ValueError:
-        raise AgentError("Planning the post: the AI gave no usable plan") from None
+    plan = ask_planner(RULES + (REEL_RULES if kind == "reel" else IMAGE_RULES), facts)
     # Never draw (and pay for) more pictures than the format needs.
     plan["scenes"] = plan["scenes"][:4 if kind == "reel" else 1]
     if len(plan["scenes"]) < (3 if kind == "reel" else 1):
@@ -240,6 +228,54 @@ def plan_post(kind, trends, recent, idea=""):
     if BLOCKED.search(words):
         raise AgentError("The planned post touched a blocked topic, so it was dropped")
     return plan
+
+
+REQUEST_RULES = """The owner of a social media account describes a photo they want. Plan exactly that photo.
+
+Keep EVERY detail they give: subject, place, time of day, light, weather, mood, colors, objects, angle.
+Their details always win over your own taste. Only fill in what they left out, with specific,
+believable things that fit. Never swap their idea for a simpler or more ordinary one.
+If they name a real place, describe what such a place generally looks like: its kind of buildings,
+streets, trees and light. Don't invent signs or events there.
+If "avoid_repeating" is given, keep their details but choose a clearly different angle and layout.
+
+Hard limits, even if asked otherwise: no people at all (an empty or quiet moment instead), no logos,
+brand names or readable text, no known characters, and no fake news or disaster scenes.
+
+Give exactly one scene. "picture": 60 to 120 words describing the photo. "text": empty.
+"search": 2 to 4 plain words for it. "topic": a title of at most 6 words. from_trend: false.
+Caption: if owner_caption is given, repeat it unchanged. Otherwise write under 350 characters,
+friendly and conversational, with 3 to 5 relevant hashtags. Don't claim the owner took the photo or
+was there, and don't invent facts."""
+
+
+def plan_request(details, caption="", avoid=""):
+    plan = ask_planner(REQUEST_RULES, {
+        "details": details, "owner_caption": caption, "avoid_repeating": avoid,
+        "account": CFG["account"],
+        "today": datetime.now(ZoneInfo(CFG["timezone"])).strftime("%A %B %d %Y")})
+    if not plan["scenes"]:
+        raise AgentError("Planning the photo: no scene came back")
+    plan["scenes"], plan["from_trend"] = plan["scenes"][:1], False
+    if caption:
+        plan["caption"] = caption
+    return plan
+
+
+def ask_planner(instructions, facts):
+    r = call("POST", "https://api.openai.com/v1/responses", "Planning the post", timeout=180,
+             headers={"Authorization": f"Bearer {secret('OPENAI_API_KEY')}"},
+             json={"model": CFG["text_model"],
+                   "instructions": instructions,
+                   "input": json.dumps(facts, ensure_ascii=False),
+                   "text": {"format": {"type": "json_schema", "name": "post",
+                                       "strict": True, "schema": SCHEMA}}})
+    text = "".join(c.get("text", "") for o in r.json().get("output", [])
+                   if o.get("type") == "message" for c in o["content"])
+    try:
+        return json.loads(text)
+    except ValueError:
+        raise AgentError("Planning the post: the AI gave no usable plan") from None
 
 
 NO_PEOPLE = ("Absolutely no people, faces, hands, body parts, silhouettes or distant figures, and no blanket, "
@@ -256,6 +292,11 @@ STYLES = {
         "NOT a studio shot, stock photo, advert, magazine interior, 3D render or illustration. No orange "
         "or golden glow, no moody or cozy lighting, no color grading, no HDR, no heavy background blur, "
         "no perfect symmetry, no glossy or plastic surfaces")}
+STYLES["request"] = (
+    "a real photo taken on a recent phone: natural colors, true-to-life light, fine real-world texture and "
+    "small imperfections, believable scale and perspective. Follow the description for the time of day, "
+    "light and mood. Attractive but believable. "
+    "NOT an illustration, 3D render, advert or HDR edit. No plastic surfaces, no oversaturated color")
 STYLES["real"] = STYLES["ai_photo"]        # used only when no real footage is found
 
 
@@ -303,9 +344,9 @@ def frames(path):
     return out
 
 
-def draw_without_people(prompt, size):
+def draw_without_people(prompt, size, style=None):
     for _ in range(2):
-        picture = draw(prompt, size)
+        picture = draw(prompt, size, style)
         if not has_people([picture]):
             return picture
     raise AgentError("The AI kept drawing people, so this post was dropped")
@@ -379,8 +420,8 @@ def get_shots(kind, scenes, used, folder):
     return shots, credits, ai
 
 
-def draw(prompt, size="1024x1280"):
-    full = (f"{prompt}\nStyle: {STYLES[CFG['visuals']]}. " + NO_PEOPLE)
+def draw(prompt, size="1024x1280", style=None):
+    full = (f"{prompt}\nStyle: {STYLES[style or CFG['visuals']]}. " + NO_PEOPLE)
     r = call("POST", "https://api.openai.com/v1/images/generations", "Drawing the image",
              timeout=300, headers={"Authorization": f"Bearer {secret('OPENAI_API_KEY')}"},
              json={"model": CFG["image_model"], "prompt": full, "size": size,
@@ -424,12 +465,57 @@ def cmd_draft():
     print("Drafted", kind, "about", d["topic"])
 
 
+def read_request(title, body):
+    """Splits an issue into (details, caption). Works for the form and for a plain issue."""
+    parts = re.split(r"^### (.+?)\s*$", body or "", flags=re.M)
+    fields = {k.strip().lower(): v.strip() for k, v in zip(parts[1::2], parts[2::2])}
+    caption = fields.get("caption", "")
+    if "describe the photo" in fields:
+        details = fields["describe the photo"]
+    else:
+        details = f"{title}\n{body or ''}".strip()
+    return details[:3000], "" if caption == "_No response_" else caption[:2000]
+
+
+def cmd_request():
+    """The owner opened an issue describing a photo. The draft then lives in that same issue."""
+    if os.environ.get("REQUEST_DETAILS", "").strip():
+        details, caption = os.environ["REQUEST_DETAILS"].strip()[:3000], ""
+        url = gh("issue", "create", "--title", "Photo request", "--body", details,
+                 "--assignee", os.environ["GITHUB_REPOSITORY_OWNER"])
+        number = int(url.rsplit("/", 1)[1])
+    else:
+        event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+        issue = event["issue"]
+        if issue["author_association"] != "OWNER":
+            return
+        number = issue["number"]
+        details, caption = read_request(issue["title"], issue["body"])
+    try:
+        plan = plan_request(details, caption)
+        picture = draw_without_people(plan["scenes"][0]["picture"], "1024x1280", "request")
+    except AgentError as e:
+        gh("issue", "comment", str(number), "--body",
+           f"I couldn't make this photo. {e}\n\nTry again with a new request in different words.")
+        sys.exit(1)
+    d = {"id": now().strftime("%Y%m%d-%H%M%S"), "created": now().isoformat(), "kind": "image",
+         "requested": True, "request": details, "own_caption": bool(caption), "status": "waiting",
+         "issue": number, "posted": {}, "credits": [], "ai": True, **plan}
+    MEDIA.mkdir(exist_ok=True)
+    (MEDIA / f"{d['id']}.jpg").write_bytes(picture)
+    save(d)
+    gh("label", "create", "draft", "--force", "--color", "5319E7")
+    gh("issue", "edit", str(number), "--title", f"Your photo: {d['topic']}"[:200], "--add-label", "draft")
+    answer_later(number, photo_message(d))
+
+
 def clean_up(drafts):
     for d in drafts:
         age = now() - datetime.fromisoformat(d["created"])
-        if d["status"] in ("new", "waiting") and age > timedelta(hours=CFG["draft_expires_hours"]):
+        if d["status"] in ("new", "waiting") and age > timedelta(
+                hours=CFG["request_expires_hours"] if d.get("request") else CFG["draft_expires_hours"]):
             if d["issue"]:
-                gh("issue", "close", str(d["issue"]), "--comment", "Expired: this trend is no longer fresh.")
+                gh("issue", "close", str(d["issue"]), "--comment", "Expired. Open a new request any time.")
             d["status"] = "expired"
             save(d)
 
@@ -569,34 +655,41 @@ def cmd_comment():
         except AgentError as e:
             say(f"I couldn't change the photo, so the last one still stands. {e}")
             sys.exit(1)
-        answer_later(number, f"![new photo]({media_url(d, 'jpg')})\n\n{share_link(d)}{d['caption']}\n\n---\n{HELP}")
+        answer_later(number, photo_message(d))
+
+
+def photo_message(d):
+    return f"![photo]({media_url(d, 'jpg')})\n\n{share_link(d)}{d['caption']}\n\n---\n{HELP}"
 
 
 def new_photo(d, feedback):
     """feedback: what to change in the current photo. None: start over on the same topic."""
     if feedback is None:
         old = d["scenes"][0]["picture"]
-        plan = plan_post("image", [], [], f"Topic: {d['topic']}. The owner wants a completely different "
+        plan = plan_request(d["request"], avoid=old) if d.get("request") else \
+            plan_post("image", [], [], f"Topic: {d['topic']}. The owner wants a completely different "
                                           f"photo, with another place and objects than this one: {old}")
-        picture = draw_without_people(plan["scenes"][0]["picture"], "1024x1280")
+        picture = draw_without_people(plan["scenes"][0]["picture"], "1024x1280",
+                                      "request" if d.get("request") else None)
         d["scenes"], d["alt_text"] = plan["scenes"], plan["alt_text"]
         if not d.get("own_caption"):
             d["caption"] = plan["caption"]
     else:
         now_showing = call("GET", media_url(d, "jpg"), "Loading the current photo").content
-        picture = retouch(now_showing, feedback[:1000])
+        picture = retouch(now_showing, feedback[:1000], "request" if d.get("request") else "ai_photo")
     d["version"] = d.get("version", 1) + 1      # a new name, so no app shows an old copy
     d["ai"], d["credits"] = True, []
-    d["created"] = now().isoformat()            # restart the 12-hour clock
+    if not d.get("request"):
+        d["created"] = now().isoformat()        # restart the 12-hour clock
     MEDIA.mkdir(exist_ok=True)
     (MEDIA / f"{file_name(d)}.jpg").write_bytes(picture)
     save(d)
 
 
-def retouch(picture, feedback):
+def retouch(picture, feedback, style="ai_photo"):
     prompt = (f"Remake this photo the way its owner asks: \"{feedback}\". Make that change clearly visible. "
               "Keep the same place and main objects unless the request says otherwise. "
-              f"The result must look like {STYLES['ai_photo']}. {NO_PEOPLE}")
+              f"The result must look like {STYLES[style]}. {NO_PEOPLE}")
     for _ in range(2):
         r = call("POST", "https://api.openai.com/v1/images/edits", "Changing the photo", timeout=300,
                  headers={"Authorization": f"Bearer {secret('OPENAI_API_KEY')}"},
@@ -695,7 +788,7 @@ def cmd_refresh():
 
 if __name__ == "__main__":
     try:
-        {"draft": cmd_draft, "announce": cmd_announce, "comment": cmd_comment, "show": cmd_show,
+        {"draft": cmd_draft, "announce": cmd_announce, "request": cmd_request, "comment": cmd_comment, "show": cmd_show,
          "refresh": cmd_refresh}[sys.argv[1]]()
     except AgentError as e:
         sys.exit(f"Stopped: {e}")

@@ -205,6 +205,37 @@ class T(unittest.TestCase):
         s.reply("shared"); s.reply("approve")
         s.assertEqual((s.d()["status"], s.published()), ("shared", []))
 
+    def ask(s, title="Photo request", body="", who="OWNER"):
+        os.environ.pop("REQUEST_DETAILS", None)
+        s.event.write_text(json.dumps({"issue": {"number": 7, "title": title, "body": body, "author_association": who}}))
+        agent.cmd_request()
+
+    FORM = "### Describe the photo\n\nBellevue at night\nwith lights\n\n### Caption\n\n"
+
+    def test_request_form(s):
+        s.ask(body=s.FORM + "My words"); d = s.d()
+        s.assertEqual((d["request"], d["caption"], d["issue"], d["status"]), ("Bellevue at night\nwith lights", "My words", 7, "waiting"))
+        plan = next(k for _, u, k in s.sent if u.endswith("/responses"))["json"]
+        s.assertIn("Bellevue at night", plan["input"]); s.assertNotIn("trends", plan["input"])
+        s.assertEqual((s.looks, s.published()), (1, []))
+        agent.cmd_show(); s.assertIn("Share to Instagram", s.ghs[-1][-1])
+
+    def test_request_plain_issue_and_empty_caption(s):
+        s.assertEqual(agent.read_request("Snowy pier", "at dawn"), ("Snowy pier\nat dawn", ""))
+        s.assertEqual(agent.read_request("Photo request", s.FORM + "_No response_")[1], "")
+
+    def test_request_from_stranger(s):
+        s.ask(body="x", who="NONE"); s.assertEqual((agent.load_drafts(), s.sent), ([], []))
+
+    def test_request_change_redo_and_expiry(s):
+        s.ask(body=s.FORM); s.reply("more lights")
+        s.assertIn("recent phone", next(k for _, u, k in s.sent if "images/edits" in u)["json"]["prompt"])
+        s.reply("redo"); s.assertEqual(s.d()["version"], 3)
+        s.assertIn("Bellevue at night", [k for _, u, k in s.sent if u.endswith("/responses") and "avoid_repeating" in k["json"]["input"]][-1]["json"]["input"])
+        for hours, status in ((20, "waiting"), (61, "expired")):
+            with mock.patch.object(agent, "now", lambda t=agent.now() + timedelta(hours=hours): t): agent.clean_up(agent.load_drafts())
+            s.assertEqual(s.d()["status"], status)
+
     def test_ai_fallback_is_labeled(s):
         s.stock = False; s.ready(); s.reply("approve")
         ig = next(k for m, u, k in s.sent if u.endswith("/5/media"))["json"]
