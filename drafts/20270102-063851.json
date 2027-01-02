@@ -1,6 +1,6 @@
 {
   "id": "20270102-063851",
-  "created": "2027-01-02T06:38:51.178591+00:00",
+  "created": "2027-01-02T11:08:47.974808+00:00",
   "kind": "image",
   "requested": false,
   "status": "waiting",
@@ -18,5 +18,6 @@
   "caption": "Classic-rock rabbit hole tonight. What’s the one song that always earns a spot on the playlist? 🎸 #ClassicRock #MusicPlaylist #NowPlaying #MusicTalk",
   "alt_text": "An electric guitar rests against a worn amplifier beside a coiled cable and a dropped pick in a plainly lit basement practice space.",
   "credits": [],
-  "ai": true
+  "ai": true,
+  "version": 2
 }
